@@ -1,0 +1,120 @@
+--===================================================================================--
+--               One Tap OP script by Дыня | FULL VERSION                             --
+--===================================================================================--
+
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+
+local Settings = {
+    Aimbot = { Enabled = false, FOV = 150, WallCheck = false, FOVColor = Color3.new(1, 1, 1) },
+    ESP = { Enabled = false, BoxColor = Color3.new(1, 1, 1), HPColor = Color3.new(0, 1, 0) },
+    Misc = { Crosshair = false }
+}
+
+-- Инициализация графики
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Visible = false; FOVCircle.Filled = false; FOVCircle.Thickness = 1
+
+local Crosshair = Drawing.new("Circle")
+Crosshair.Radius = 3; Crosshair.Filled = true; Crosshair.Visible = false; Crosshair.Thickness = 1
+
+local Boxes = {}
+
+local function CreateESP(player)
+    local box = Drawing.new("Square"); box.Thickness = 1.5; box.Visible = false
+    local text = Drawing.new("Text"); text.Size = 13; text.Center = true; text.Visible = false
+    local hpText = Drawing.new("Text"); hpText.Size = 13; hpText.Center = true; hpText.Visible = false
+    Boxes[player] = {Box = box, Name = text, HP = hpText}
+end
+
+for _, p in pairs(Players:GetPlayers()) do if p ~= LocalPlayer then CreateESP(p) end end
+local playerAddedConn = Players.PlayerAdded:Connect(CreateESP)
+
+local function IsVisible(targetPart)
+    if not Settings.Aimbot.WallCheck then return true end
+    local params = RaycastParams.new()
+    params.FilterDescendantsInstances = {LocalPlayer.Character, Camera}
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    local result = workspace:Raycast(Camera.CFrame.Position, (targetPart.Position - Camera.CFrame.Position), params)
+    return result == nil or result.Instance:IsDescendantOf(targetPart.Parent)
+end
+
+local RenderConn = RunService.RenderStepped:Connect(function()
+    -- FOV Update
+    FOVCircle.Position = UserInputService:GetMouseLocation()
+    FOVCircle.Radius = Settings.Aimbot.FOV
+    FOVCircle.Color = Settings.Aimbot.FOVColor
+    FOVCircle.Visible = Settings.Aimbot.Enabled
+
+    -- Crosshair Update
+    Crosshair.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+    Crosshair.Visible = Settings.Misc.Crosshair
+
+    -- ESP Logic
+    for player, data in pairs(Boxes) do
+        if Settings.ESP.Enabled and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local root = player.Character.HumanoidRootPart
+            local pos, onScreen = Camera:WorldToViewportPoint(root.Position)
+            if onScreen then
+                local scale = (1000 / pos.Z)
+                local size = Vector2.new(scale * 0.8, scale * 1.5)
+                data.Box.Size = size; data.Box.Position = Vector2.new(pos.X - size.X / 2, pos.Y - size.Y / 2)
+                data.Box.Color = Settings.ESP.BoxColor; data.Box.Visible = true
+                data.Name.Position = Vector2.new(pos.X, pos.Y - size.Y / 2 - 20); data.Name.Text = player.Name
+                data.Name.Color = Settings.ESP.BoxColor; data.Name.Visible = true
+                local hum = player.Character:FindFirstChild("Humanoid")
+                data.HP.Position = Vector2.new(pos.X, pos.Y + size.Y / 2 + 5); data.HP.Text = (hum and math.floor(hum.Health) or 0) .. " HP"
+                data.HP.Color = Settings.ESP.HPColor; data.HP.Visible = true
+            else
+                data.Box.Visible = false; data.Name.Visible = false; data.HP.Visible = false
+            end
+        else
+            data.Box.Visible = false; data.Name.Visible = false; data.HP.Visible = false
+        end
+    end
+
+    -- Aimbot Logic
+    if Settings.Aimbot.Enabled then
+        local closest, minDist = nil, Settings.Aimbot.FOV
+        local mouse = UserInputService:GetMouseLocation()
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("Head") then
+                local head = p.Character.Head
+                local hum = p.Character:FindFirstChild("Humanoid")
+                if hum and hum.Health > 0 then
+                    local pos, onScreen = Camera:WorldToViewportPoint(head.Position)
+                    local dist = (Vector2.new(pos.X, pos.Y) - mouse).Magnitude
+                    if onScreen and dist < minDist and IsVisible(head) then closest = head; minDist = dist end
+                end
+            end
+        end
+        if closest then Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, closest.Position) end
+    end
+end)
+
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+local Win = Rayfield:CreateWindow({Name = "One Tap OP script by Дыня"})
+local Tab = Win:CreateTab("Main")
+
+Tab:CreateToggle({Name = "Aimbot", CurrentValue = false, Callback = function(v) Settings.Aimbot.Enabled = v end})
+Tab:CreateToggle({Name = "WallCheck", CurrentValue = false, Callback = function(v) Settings.Aimbot.WallCheck = v end})
+Tab:CreateToggle({Name = "ESP Enabled", CurrentValue = false, Callback = function(v) Settings.ESP.Enabled = v end})
+Tab:CreateToggle({Name = "Custom Crosshair", CurrentValue = false, Callback = function(v) Settings.Misc.Crosshair = v end})
+Tab:CreateSlider({Name = "FOV Size", Range = {50, 500}, Increment = 10, CurrentValue = 150, Callback = function(v) Settings.Aimbot.FOV = v end})
+Tab:CreateColorPicker({Name = "FOV Color", Color = Color3.new(1,1,1), Callback = function(v) Settings.Aimbot.FOVColor = v end})
+Tab:CreateColorPicker({Name = "Box & Name Color", Color = Color3.new(1,1,1), Callback = function(v) Settings.ESP.BoxColor = v end})
+Tab:CreateColorPicker({Name = "HP Text Color", Color = Color3.new(0,1,0), Callback = function(v) Settings.ESP.HPColor = v end})
+
+Tab:CreateButton({
+    Name = "Kill Script",
+    Callback = function()
+        FOVCircle:Remove()
+        Crosshair:Remove()
+        for _, data in pairs(Boxes) do data.Box:Remove(); data.Name:Remove(); data.HP:Remove() end
+        RenderConn:Disconnect(); playerAddedConn:Disconnect()
+        Rayfield:Destroy()
+    end
+})
